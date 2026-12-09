@@ -87,6 +87,30 @@ T2 Agent 提示詞只加入實際需要的欄位，但不得缺少會影響執�
 
 違反此規則屬阻斷級缺陷：即使提示詞「有寫 idempotency_key」，鍵的設計錯了，保護就是零。
 
+**正確 vs 錯誤範例：**
+
+```python
+# 正確：鍵由業務事件決定，重試永遠沿用同一把
+def idem_key(intent) -> str:
+    raw = f"{intent.tenant}|{intent.intent_id}|{intent.amount}|{intent.currency}"
+    return sha256(raw.encode()).hexdigest()
+
+# 錯誤：鍵含 attempt／時間戳，每次重試都不同 → 等於沒有冪等保護
+def bad_key(intent, attempt) -> str:
+    return f"{intent.intent_id}:{attempt}:{time.time()}"
+```
+
+**平台不支援冪等鍵時，用「先查後送」：**
+
+```python
+# 送出前先查本地帳本；已達終態就不重送
+existing = ledger.find(intent.intent_id)
+if existing and existing.state in ("captured", "failed"):
+    return existing.state
+```
+
+
+
 ## 失敗分類
 
 | 類型 | 預設處理 |
